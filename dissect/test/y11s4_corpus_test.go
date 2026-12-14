@@ -162,3 +162,30 @@ func TestY11S4_NegativeScoreIsSigned(t *testing.T) {
 		})
 	}
 }
+
+// These matches are on map IDs the reader did not know (Map(<id>) in the output). The maps were
+// told apart by their sites and spawns.
+func TestY11S4_NewMapIDs(t *testing.T) {
+	for _, tc := range []struct {
+		match string
+		want  dissect.Map
+	}{
+		{"Match-2026-12-11_16-36-15-2160", dissect.OutbackY10},
+		{"Match-2026-12-12_13-25-30-10088", dissect.YachtY10},
+		{"Match-2026-12-12_19-12-38-44260", dissect.OutbackY10},
+		{"Match-2026-12-12_23-23-56-5196", dissect.OregonY10},
+		{"Match-2026-12-13_13-21-09-7312", dissect.OregonY10},
+		{"Match-2026-12-13_16-09-49-22760", dissect.OutbackY10},
+		{"Match-2026-12-13_16-45-34-22760", dissect.OregonY10},
+		{"Match-2026-12-13_18-09-50-31128", dissect.OutbackY10},
+		{"Match-2026-12-13_18-45-35-31128", dissect.OregonY10},
+		{"Match-2026-12-13_21-54-36-31128", dissect.OregonY10},
+	} {
+		t.Run(tc.match, func(t *testing.T) {
+			r := corpusRound(t, tc.match, 1)
+			if r.Header.Map != tc.want || !r.Header.Map.Known() {
+				t.Errorf("map %v (known %v), want %v", r.Header.Map, r.Header.Map.Known(), tc.want)
+			}
+		})
+	}
+}

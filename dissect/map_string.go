@@ -48,9 +48,12 @@ func _() {
 	_ = x[TowerY10-423767322185]
 	_ = x[CoastlineY10-436375283234]
 	_ = x[CalypsoCasino-419965653950]
+	_ = x[OregonY10-434715462383]
+	_ = x[OutbackY10-441825219764]
+	_ = x[YachtY10-408127340483]
 }
 
-const _Map_name = "ClubHouseKafeDostoyevskyKanalYachtPresidentialPlaneConsulateY7BartlettUCoastlineTowerVillaFortressHerefordBaseThemeParkOregonHouseChaletStadiumBravoSkyscraperBorderFavelaBankOutbackEmeraldPlainsNighthavenLabsConsulateLairFortressY10Stadium2020ClubHouseY10ChaletY10BorderY10VillaY10BankY10KafeDostoyevskyY10LairY10NighthavenLabsY10ConsulateY10CalypsoCasinoTowerY10CoastlineY10"
+const _Map_name = "ClubHouseKafeDostoyevskyKanalYachtPresidentialPlaneConsulateY7BartlettUCoastlineTowerVillaFortressHerefordBaseThemeParkOregonHouseChaletStadiumBravoSkyscraperBorderFavelaBankOutbackEmeraldPlainsNighthavenLabsConsulateLairFortressY10Stadium2020ClubHouseY10ChaletY10BorderY10YachtY10VillaY10BankY10KafeDostoyevskyY10LairY10NighthavenLabsY10ConsulateY10CalypsoCasinoTowerY10OregonY10CoastlineY10OutbackY10"
 
 var _Map_map = map[Map]string{
 	837214085:    _Map_name[0:9],
@@ -84,15 +87,18 @@ var _Map_map = map[Map]string{
 	407193663917: _Map_name[243:255],
 	407558616688: _Map_name[255:264],
 	407987100456: _Map_name[264:273],
-	409325881472: _Map_name[273:281],
-	413779563590: _Map_name[281:288],
-	413845419788: _Map_name[288:306],
-	417890697769: _Map_name[306:313],
-	418119057546: _Map_name[313:330],
-	418126004176: _Map_name[330:342],
-	419965653950: _Map_name[342:355],
-	423767322185: _Map_name[355:363],
-	436375283234: _Map_name[363:375],
+	408127340483: _Map_name[273:281],
+	409325881472: _Map_name[281:289],
+	413779563590: _Map_name[289:296],
+	413845419788: _Map_name[296:314],
+	417890697769: _Map_name[314:321],
+	418119057546: _Map_name[321:338],
+	418126004176: _Map_name[338:350],
+	419965653950: _Map_name[350:363],
+	423767322185: _Map_name[363:371],
+	434715462383: _Map_name[371:380],
+	436375283234: _Map_name[380:392],
+	441825219764: _Map_name[392:402],
 }
 
 func (i Map) String() string {

@@ -135,6 +135,12 @@ const (
 	CoastlineY10       Map = 436375283234
 	CalypsoCasino      Map = 419965653950
 
+	// Seen on Y11S4 (Y11S4_Alpha05), told apart by their sites and spawns: Oregon's dorms and
+	// laundry, Outback's piano room and fuel pumps, Yacht's engine storage and Zodiac spawn.
+	OregonY10  Map = 434715462383
+	OutbackY10 Map = 441825219764
+	YachtY10   Map = 408127340483
+
 	KilledOpponents  WinCondition = "KilledOpponents"
 	SecuredArea      WinCondition = "SecuredArea" // TODO
 	DisabledDefuser  WinCondition = "DisabledDefuser"

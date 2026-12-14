@@ -17,6 +17,9 @@ func TestMapNames(t *testing.T) {
 		{423767322185, "TowerY10"},
 		{436375283234, "CoastlineY10"},
 		{419965653950, "CalypsoCasino"},
+		{434715462383, "OregonY10"},
+		{441825219764, "OutbackY10"},
+		{408127340483, "YachtY10"},
 	}
 	for _, c := range cases {
 		m := Map(c.id)
