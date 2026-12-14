@@ -189,3 +189,31 @@ func TestY11S4_NewMapIDs(t *testing.T) {
 		})
 	}
 }
+
+// In this match one player's record leaves the username field empty. The player was dropped, so
+// every round had 9 players and the kill feed named someone who was not on the roster.
+func TestY11S4_EmptyUsernameFieldIsNamed(t *testing.T) {
+	for round := 1; round <= 8; round++ {
+		t.Run("R"+twoDigits(round), func(t *testing.T) {
+			r := corpusRound(t, "Match-2026-12-13_16-09-49-22760", round)
+			if n := len(r.Header.Players); n != 10 {
+				t.Errorf("got %d players, want 10", n)
+			}
+			roster := map[string]bool{}
+			for _, p := range r.Header.Players {
+				if p.Username == "" {
+					t.Error("a player has no username")
+				}
+				roster[p.Username] = true
+			}
+			for _, u := range r.MatchFeedback {
+				if u.Type != dissect.Kill {
+					continue
+				}
+				if !roster[u.Username] || !roster[u.Target] {
+					t.Errorf("kill at %s names a player not on the roster", u.Time)
+				}
+			}
+		})
+	}
+}

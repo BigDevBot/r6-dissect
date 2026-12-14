@@ -3,6 +3,7 @@ package dissect
 import (
 	"bytes"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/rs/zerolog/log"
 )
@@ -12,6 +13,9 @@ var playerRecordPattern = []byte{0x22, 0x07, 0x94, 0x9B, 0xDC}
 
 // opSwapMarker follows the username in a full player record (Y7S4+).
 var opSwapMarker = []byte{0x40, 0xF2, 0x15, 0x04}
+
+// playerNameProperty precedes a length-prefixed copy of the player's name later in the record.
+var playerNameProperty = []byte{0x26, 0xEE, 0xB0, 0xB9, 0xBD, 0x00, 0x00, 0x00, 0x00}
 
 func readPlayer(r *Reader) error {
 	markers := r.playerMarkers()
@@ -31,6 +35,12 @@ func readPlayer(r *Reader) error {
 		// order is unchanged. A real player whose username is empty still has the block.
 		log.Debug().Int("offset", r.offset).Msg("skipping player record without operator block")
 		return nil
+	}
+	if username == "" {
+		// Some Y11S4 records leave the username field empty for a real player. The record
+		// still names them in a later property, which in every other record repeats the
+		// username. Without it the player was dropped and the kill feed named a stranger.
+		username = r.nameInRecord()
 	}
 	r.playersRead++
 	defer func() {
@@ -301,12 +311,9 @@ func (r *Reader) opSwapBeforeNextPlayer() bool {
 // markersInRecord reports whether the markers occur in this order between the reader's offset
 // and the next player record (or the end of the round), without moving the reader.
 func (r *Reader) markersInRecord(markers ...[]byte) bool {
-	if r.offset >= len(r.b) {
+	rest := r.recordRest()
+	if len(rest) == 0 {
 		return false
-	}
-	rest := r.b[r.offset:]
-	if next := bytes.Index(rest, playerRecordPattern); next >= 0 {
-		rest = rest[:next]
 	}
 	for _, m := range markers {
 		k := bytes.Index(rest, m)
@@ -316,6 +323,37 @@ func (r *Reader) markersInRecord(markers ...[]byte) bool {
 		rest = rest[k+len(m):]
 	}
 	return true
+}
+
+// recordRest returns the bytes from the reader's offset to the next player record (or the end).
+func (r *Reader) recordRest() []byte {
+	if r.offset >= len(r.b) {
+		return nil
+	}
+	rest := r.b[r.offset:]
+	if next := bytes.Index(rest, playerRecordPattern); next >= 0 {
+		rest = rest[:next]
+	}
+	return rest
+}
+
+// nameInRecord returns the name in the record's playerNameProperty, or "" if there is none,
+// without moving the reader.
+func (r *Reader) nameInRecord() string {
+	rest := r.recordRest()
+	k := bytes.Index(rest, playerNameProperty)
+	if k < 0 {
+		return ""
+	}
+	s := rest[k+len(playerNameProperty):]
+	if len(s) == 0 {
+		return ""
+	}
+	n := int(s[0])
+	if n == 0 || 1+n > len(s) || !utf8.Valid(s[1:1+n]) {
+		return ""
+	}
+	return string(s[1 : 1+n])
 }
 
 func (r *Reader) swapOperator(i int, o Operator) {
