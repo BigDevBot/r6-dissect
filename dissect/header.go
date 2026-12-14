@@ -59,6 +59,9 @@ type Player struct {
 	DissectID    []byte   `json:"-" deep:"-"` // dissect player id at end of packet (4 bytes)
 	uiID         uint64   `json:"-" deep:"-"`
 	slotID       []byte   `json:"-" deep:"-"` // Y10S4+: player slot entity ID, links defuser pawns to players (4 bytes)
+	// noOperatorRecord: read from a player record written before the player had an operator
+	// (Y11S4). Operator is 0 until an operator swap names one; deriveTeamRoles keeps the player.
+	noOperatorRecord bool `json:"-" deep:"-"`
 }
 
 type stringerIntMarshal struct {
@@ -142,6 +145,8 @@ const (
 	Attack  TeamRole = "Attack"
 	Defense TeamRole = "Defense"
 
+	// NoOperator: a player who has no operator in this round (Y11S4: disconnected and not back).
+	NoOperator  Operator = 0
 	Recruit     Operator = 359656345734
 	Castle      Operator = 92270642682 // May technically refer to the op icon?
 	Aruni       Operator = 104189664704
@@ -609,7 +614,7 @@ func (r *Reader) deriveTeamRoles() {
 	players := r.Header.Players[:0]
 	for i, p := range r.Header.Players {
 		log.Debug().Interface("player", p).Send()
-		if p.Operator != 0 {
+		if p.Operator != 0 || p.noOperatorRecord {
 			newIndex[i] = len(players)
 			players = append(players, p)
 			row := ScoreboardPlayer{ID: p.DissectID}
@@ -626,7 +631,7 @@ func (r *Reader) deriveTeamRoles() {
 	r.Scoreboard.Players = rows
 	r.movePlayerIndices(newIndex)
 	for _, p := range r.Header.Players {
-		if p.Operator == Recruit {
+		if p.Operator == Recruit || p.Operator == 0 {
 			continue
 		}
 		role := p.Operator.Role()

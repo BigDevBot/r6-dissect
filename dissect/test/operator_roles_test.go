@@ -25,7 +25,7 @@ func Test_operatorRolesDefined(tt *testing.T) {
 	// actual testing
 	for _, opDef := range operatorConsts {
 		opName := opDef.Name()
-		if opName == "Recruit" {
+		if opName == "Recruit" || opName == "NoOperator" { // no team role by design
 			continue
 		}
 		tt.Run(opName, func(t *testing.T) {

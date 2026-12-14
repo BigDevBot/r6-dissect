@@ -63,7 +63,14 @@ func readPlayer(r *Reader) error {
 	if err != nil {
 		return err
 	}
-	if op == 0 { // Empty player slot
+	// Operator 0 is an empty slot, except on Y11S4 for a player who disconnected and did not come
+	// back: their record has a username and the id marker where a full record has it, then the
+	// profile id, but no uiID marker, and the spawn marker after the profile id. Read it without
+	// the spawn and the uiID, so the profile Seek stays inside this record, and keep the player
+	// with operator 0. A join-in-progress record with operator 0 has no id marker before its
+	// profile id; it stays an empty slot.
+	noOperator := op == 0
+	if noOperator && (username == "" || !r.markersInRecord(idIndicator, profileIDIndicator)) {
 		log.Debug().Msg("empty player slot?")
 		return nil
 	}
@@ -86,23 +93,25 @@ func readPlayer(r *Reader) error {
 	if r.Header.CodeVersion >= Y10S4 {
 		slotID = r.peekPlayerSlotID()
 	}
-	if err := r.Seek(spawnIndicator); err != nil {
-		return err
-	}
-	spawn, err := r.String()
-	if err != nil {
-		return err
-	}
-	if spawn == "" {
-		if err = r.Skip(10); err != nil {
+	spawn := ""
+	if !noOperator {
+		if err := r.Seek(spawnIndicator); err != nil {
 			return err
 		}
-		valid, err := r.Bytes(1)
-		if err != nil {
+		if spawn, err = r.String(); err != nil {
 			return err
 		}
-		if !bytes.Equal(valid, []byte{0x1B}) {
-			return nil
+		if spawn == "" {
+			if err = r.Skip(10); err != nil {
+				return err
+			}
+			valid, err := r.Bytes(1)
+			if err != nil {
+				return err
+			}
+			if !bytes.Equal(valid, []byte{0x1B}) {
+				return nil
+			}
 		}
 	}
 	teamIndex := 0
@@ -121,7 +130,7 @@ func readPlayer(r *Reader) error {
 	// ui id (y9s3+?)
 	// there seems to be more to this, but its a quick fix for atk op swaps for now
 	var uiID uint64
-	if r.Header.CodeVersion >= Y9S3 {
+	if r.Header.CodeVersion >= Y9S3 && !noOperator {
 		if err = r.Seek(markers.uiID); err != nil {
 			return err
 		}
@@ -166,6 +175,8 @@ func readPlayer(r *Reader) error {
 		uiID:      uiID,
 		slotID:    slotID,
 
+		noOperatorRecord: noOperator,
+
 		StartingRoom: startingRoom,
 	}
 	if p.Operator != Recruit && p.Operator.Role() == Defense {
@@ -184,6 +195,12 @@ func readPlayer(r *Reader) error {
 	found := false
 	foundIndex := -1
 	for i, existing := range r.Header.Players {
+		if noOperator && (existing.Username == p.Username || bytes.Equal(existing.DissectID, p.DissectID)) {
+			// an operator-0 record of a player already read: it has no spawn or uiID to give
+			// (older seasons send these too), so the player is left as they are
+			log.Debug().Int("index", i).Msg("operator-0 record of a known player")
+			return nil
+		}
 		if existing.Username == p.Username ||
 			(r.Header.CodeVersion < Y8S2 && existing.ID == p.ID && p.ID != 0) ||
 			(r.Header.CodeVersion >= Y8S2 && bytes.Equal(existing.DissectID, p.DissectID)) ||
@@ -278,6 +295,12 @@ func readAtkOpSwap(r *Reader) error {
 // opSwapBeforeNextPlayer reports whether opSwapMarker occurs between the reader's offset and the
 // next player record (or the end of the round), without moving the reader.
 func (r *Reader) opSwapBeforeNextPlayer() bool {
+	return r.markersInRecord(opSwapMarker)
+}
+
+// markersInRecord reports whether the markers occur in this order between the reader's offset
+// and the next player record (or the end of the round), without moving the reader.
+func (r *Reader) markersInRecord(markers ...[]byte) bool {
 	if r.offset >= len(r.b) {
 		return false
 	}
@@ -285,7 +308,14 @@ func (r *Reader) opSwapBeforeNextPlayer() bool {
 	if next := bytes.Index(rest, playerRecordPattern); next >= 0 {
 		rest = rest[:next]
 	}
-	return bytes.Contains(rest, opSwapMarker)
+	for _, m := range markers {
+		k := bytes.Index(rest, m)
+		if k < 0 {
+			return false
+		}
+		rest = rest[k+len(m):]
+	}
+	return true
 }
 
 func (r *Reader) swapOperator(i int, o Operator) {

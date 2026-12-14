@@ -68,3 +68,78 @@ func TestY11S4_ReconnectRecordLeavesNoWarning(t *testing.T) {
 		})
 	}
 }
+
+// In these rounds a player who disconnected and did not come back is sent with operator 0.
+// readPlayer used to treat that as an empty slot and drop them, so the round had fewer than 10
+// players. They are now kept as NoOperator. before is the player count the old reader gave.
+func TestY11S4_DisconnectedPlayersAreKept(t *testing.T) {
+	for _, tc := range []struct {
+		match  string
+		round  int
+		before int
+	}{
+		{"Match-2026-12-10_23-18-16-26548", 4, 9},
+		{"Match-2026-12-10_23-18-16-26548", 5, 9},
+		{"Match-2026-12-11_16-08-37-2160", 2, 9},
+		{"Match-2026-12-11_16-36-15-2160", 4, 9},
+		{"Match-2026-12-11_16-36-15-2160", 5, 9},
+		{"Match-2026-12-11_20-08-43-19900", 4, 9},
+		{"Match-2026-12-11_20-08-43-19900", 5, 9},
+		{"Match-2026-12-11_20-08-43-19900", 7, 9},
+		{"Match-2026-12-11_21-17-55-19900", 5, 9},
+		{"Match-2026-12-11_21-17-55-19900", 6, 9},
+		{"Match-2026-12-11_21-17-55-19900", 7, 9},
+		{"Match-2026-12-11_21-17-55-19900", 8, 9},
+		{"Match-2026-12-11_21-17-55-19900", 9, 9},
+		{"Match-2026-12-11_22-07-31-13540", 5, 9},
+		{"Match-2026-12-11_22-07-31-13540", 6, 9},
+		{"Match-2026-12-11_23-17-56-50592", 5, 9},
+		{"Match-2026-12-11_23-17-56-50592", 6, 9},
+		{"Match-2026-12-11_23-17-56-50592", 7, 9},
+		{"Match-2026-12-11_23-17-56-50592", 8, 9},
+		{"Match-2026-12-11_23-17-56-50592", 9, 9},
+		{"Match-2026-12-12_13-25-30-10088", 1, 9},
+		{"Match-2026-12-12_14-45-36-14324", 2, 9},
+		{"Match-2026-12-12_19-36-06-44260", 4, 9},
+		{"Match-2026-12-13_15-42-30-22760", 3, 9},
+		{"Match-2026-12-13_17-42-31-31128", 3, 9},
+		{"Match-2026-12-13_21-18-33-31128", 1, 9},
+		{"Match-2026-12-13_21-18-33-31128", 2, 8},
+		{"Match-2026-12-13_21-26-56-31128", 4, 9},
+	} {
+		t.Run(tc.match+"-R"+twoDigits(tc.round), func(t *testing.T) {
+			r := corpusRound(t, tc.match, tc.round)
+			if n := len(r.Header.Players); n != 10 {
+				t.Errorf("got %d players, want 10", n)
+			}
+			noOp := 0
+			for _, p := range r.Header.Players {
+				if p.Operator == dissect.NoOperator {
+					noOp++
+					if p.ProfileID == "" || len(p.DissectID) != 4 {
+						t.Errorf("NoOperator player without ids: profile %q, DissectID %x", p.ProfileID, p.DissectID)
+					}
+				}
+			}
+			if want := 10 - tc.before; noOp != want {
+				t.Errorf("got %d NoOperator players, want %d", noOp, want)
+			}
+			if len(r.Warnings) != 0 {
+				t.Errorf("warnings: %+v", r.Warnings)
+			}
+		})
+	}
+}
+
+// This Quick Match round also has operator-0 records for players joining in progress, which have
+// no id marker before their profile id. They stay empty slots: reading them as players ran a
+// Seek to EOF on one and gave another the DissectID of a later record.
+func TestY11S4_JoinInProgressRecordsStayEmpty(t *testing.T) {
+	r := corpusRound(t, "Match-2026-12-12_13-25-30-10088", 1)
+	if len(r.Warnings) != 0 {
+		t.Errorf("warnings: %+v", r.Warnings)
+	}
+	if n := len(r.Header.Players); n != 10 {
+		t.Errorf("got %d players, want 10", n)
+	}
+}
