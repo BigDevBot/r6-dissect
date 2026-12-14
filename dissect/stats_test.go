@@ -149,3 +149,16 @@ func TestMatchPlayerStats_DamageTakenSums(t *testing.T) {
 }
 
 func ptr(v int) *int { return &v }
+
+// The scoreboard score is a signed 32-bit value: a teamkill penalty can take it below zero (seen at
+// -70 on Y11S4). It used to come out as 4294967226.
+func TestPlayerStats_NegativeScore(t *testing.T) {
+	minus70 := int32(-70)
+	r := &Reader{
+		Header:     Header{Players: []Player{{Username: "tk", Operator: Ash}}},
+		Scoreboard: Scoreboard{Players: []ScoreboardPlayer{{Score: uint32(minus70)}}},
+	}
+	if got := r.PlayerStats()[0].Score; got != -70 {
+		t.Fatalf("got score %d, want -70", got)
+	}
+}

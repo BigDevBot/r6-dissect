@@ -120,7 +120,7 @@ func (r *Reader) PlayerStats() []PlayerRoundStats {
 			TeamIndex: p.TeamIndex,
 			Operator:  p.OperatorName(),
 			Assists:   int(scorePlayer.AssistsFromRound),
-			Score:     int(scorePlayer.Score),
+			Score:     int(int32(scorePlayer.Score)), // signed on the wire: a teamkill can make it negative
 		})
 		index[p.Username] = i
 	}

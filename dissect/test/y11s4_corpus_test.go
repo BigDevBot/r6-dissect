@@ -143,3 +143,22 @@ func TestY11S4_JoinInProgressRecordsStayEmpty(t *testing.T) {
 		t.Errorf("got %d players, want 10", n)
 	}
 }
+
+// A teamkill took a player's score below zero in these rounds; it came out as 4294967226.
+func TestY11S4_NegativeScoreIsSigned(t *testing.T) {
+	for _, round := range []int{1, 2} {
+		t.Run("R"+twoDigits(round), func(t *testing.T) {
+			r := corpusRound(t, "Match-2026-12-11_14-19-33-2160", round)
+			negative := false
+			for _, s := range r.PlayerStats() {
+				if s.Score > 1<<20 {
+					t.Errorf("%d is not a plausible score", s.Score)
+				}
+				negative = negative || s.Score < 0
+			}
+			if !negative {
+				t.Error("no negative score")
+			}
+		})
+	}
+}
