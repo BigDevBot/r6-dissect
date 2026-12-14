@@ -89,6 +89,10 @@ const (
 	Standard         MatchType = 8 // Y8S3~Y10S1
 	Unranked         MatchType = 9 // Y10S2~
 
+	// Y11S4~: Ranked splits into two queues. Ranked (2) is Ranked Flex,
+	// RankedSoloDuo is Ranked Solo/Duo.
+	RankedSoloDuo MatchType = 22
+
 	Bomb           GameMode = 327933806
 	SecureArea     GameMode = 1983085217
 	Hostage        GameMode = 2838806006

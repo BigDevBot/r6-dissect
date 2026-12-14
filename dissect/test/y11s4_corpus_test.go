@@ -193,6 +193,25 @@ func TestY11S4_NewMapIDs(t *testing.T) {
 
 // In this match one player's record leaves the username field empty. The player was dropped, so
 // every round had 9 players and the kill feed named someone who was not on the roster.
+// The user identified these two games from one session: the Lair game was Ranked Solo/Duo and
+// the Calypso Casino game Ranked Flex. Their headers differ only in map and match type.
+func TestY11S4_RankedQueuesHaveDistinctMatchTypes(t *testing.T) {
+	for _, tc := range []struct {
+		match string
+		want  dissect.MatchType
+	}{
+		{"Match-2026-12-13_21-09-22-16216", dissect.RankedSoloDuo},
+		{"Match-2026-12-13_21-53-19-16216", dissect.Ranked},
+	} {
+		t.Run(tc.match, func(t *testing.T) {
+			r := corpusRound(t, tc.match, 1)
+			if r.Header.MatchType != tc.want {
+				t.Errorf("match type %v, want %v", r.Header.MatchType, tc.want)
+			}
+		})
+	}
+}
+
 func TestY11S4_EmptyUsernameFieldIsNamed(t *testing.T) {
 	for round := 1; round <= 8; round++ {
 		t.Run("R"+twoDigits(round), func(t *testing.T) {
