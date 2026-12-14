@@ -97,7 +97,7 @@ func NewReader(in io.Reader) (r *Reader, err error) {
 	}
 	log.Debug().Int("size", len(r.b)).Send()
 	log.Debug().Str("season", r.Header.GameVersion).Int("code", r.Header.CodeVersion).Send()
-	r.Listen([]byte{0x22, 0x07, 0x94, 0x9B, 0xDC}, readPlayer)
+	r.Listen(playerRecordPattern, readPlayer)
 	r.Listen([]byte{0x22, 0xA9, 0x26, 0x0B, 0xE4}, readAtkOpSwap)
 	r.Listen([]byte{0xAF, 0x98, 0x99, 0xCA}, readSpawn)
 	if r.Header.CodeVersion >= Y8S1 {

@@ -7,6 +7,12 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// playerRecordPattern starts a player record; readPlayer listens for it.
+var playerRecordPattern = []byte{0x22, 0x07, 0x94, 0x9B, 0xDC}
+
+// opSwapMarker follows the username in a full player record (Y7S4+).
+var opSwapMarker = []byte{0x40, 0xF2, 0x15, 0x04}
+
 func readPlayer(r *Reader) error {
 	markers := r.playerMarkers()
 	idIndicator := markers.id
@@ -14,18 +20,26 @@ func readPlayer(r *Reader) error {
 	profileIDIndicator := []byte{0x8A, 0x50, 0x9B, 0xD0}
 	//unknownIndicator := []byte{0x22, 0xEE, 0xD4, 0x45, 0xC8, 0x08} // maybe player appearance?
 	playerObject := r.playerObjectBefore(r.offset - 5)
+	username, err := r.String()
+	if err != nil {
+		return err
+	}
+	if username == "" && r.Header.CodeVersion >= Y7S4 && !r.opSwapBeforeNextPlayer() {
+		// A record with no username and no operator block. Seen on Y11S4 late in a round,
+		// repeating the profile of a player already read: a re-registration (likely a
+		// reconnect), not a new player. It is not counted, so team assignment by record
+		// order is unchanged. A real player whose username is empty still has the block.
+		log.Debug().Int("offset", r.offset).Msg("skipping player record without operator block")
+		return nil
+	}
 	r.playersRead++
 	defer func() {
 		if r.playersRead == 10 {
 			r.deriveTeamRoles()
 		}
 	}()
-	username, err := r.String()
-	if err != nil {
-		return err
-	}
 	if r.Header.CodeVersion >= Y7S4 {
-		if err := r.Seek([]byte{0x40, 0xF2, 0x15, 0x04}); err != nil {
+		if err := r.Seek(opSwapMarker); err != nil {
 			return err
 		}
 		if err = r.Skip(8); err != nil {
@@ -259,6 +273,19 @@ func readAtkOpSwap(r *Reader) error {
 		return nil
 	}
 	return err
+}
+
+// opSwapBeforeNextPlayer reports whether opSwapMarker occurs between the reader's offset and the
+// next player record (or the end of the round), without moving the reader.
+func (r *Reader) opSwapBeforeNextPlayer() bool {
+	if r.offset >= len(r.b) {
+		return false
+	}
+	rest := r.b[r.offset:]
+	if next := bytes.Index(rest, playerRecordPattern); next >= 0 {
+		rest = rest[:next]
+	}
+	return bytes.Contains(rest, opSwapMarker)
 }
 
 func (r *Reader) swapOperator(i int, o Operator) {
