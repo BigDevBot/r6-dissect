@@ -1,6 +1,7 @@
 package test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -212,6 +213,48 @@ func TestY11S4_EmptyUsernameFieldIsNamed(t *testing.T) {
 				}
 				if !roster[u.Username] || !roster[u.Target] {
 					t.Errorf("kill at %s names a player not on the roster", u.Time)
+				}
+			}
+		})
+	}
+}
+
+// In these matches a player disconnected and has no scoreboard row in a round they missed. Their
+// cumulative score came out as 0 there, a drop from the round before.
+func TestY11S4_AbsentPlayersScoreDoesNotDrop(t *testing.T) {
+	root := os.Getenv("R6_DISSECT_CORPUS")
+	if root == "" {
+		t.Skip("R6_DISSECT_CORPUS not set")
+	}
+	for _, match := range []string{
+		"Match-2026-12-11_16-36-15-2160",
+		"Match-2026-12-11_20-08-43-19900",
+		"Match-2026-12-11_21-17-55-19900",
+		"Match-2026-12-11_23-17-56-50592",
+	} {
+		t.Run(match, func(t *testing.T) {
+			dir := filepath.Join(root, match)
+			if _, err := os.Stat(dir); os.IsNotExist(err) {
+				t.Skipf("%s not in the corpus", match)
+			}
+			var out struct {
+				Rounds []struct {
+					Stats []struct {
+						Username string `json:"username"`
+						Score    int    `json:"score"`
+					} `json:"stats"`
+				} `json:"rounds"`
+			}
+			if err := json.Unmarshal(readMatchJSON(t, dir), &out); err != nil {
+				t.Fatal(err)
+			}
+			prev := map[string]int{}
+			for i, r := range out.Rounds {
+				for _, s := range r.Stats {
+					if p, ok := prev[s.Username]; ok && s.Score < p {
+						t.Errorf("round %d: a score went down %d -> %d", i+1, p, s.Score)
+					}
+					prev[s.Username] = s.Score
 				}
 			}
 		})

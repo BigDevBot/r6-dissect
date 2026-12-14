@@ -348,11 +348,19 @@ func (m *MatchReader) Data() any {
 		SkippedRounds []SkippedRound     `json:"skippedRounds,omitempty"`
 	}
 	rounds := make([]RoundOutput, 0)
+	lastScore := map[string]int{} // cumulative score per player, from the rounds before
 	for _, r := range m.rounds {
 		if r == nil {
 			continue
 		}
-		rounds = append(rounds, r.Output())
+		out := r.Output()
+		for i, s := range out.PlayerStats {
+			if prev, ok := lastScore[s.Username]; ok && s.scoreUnknown {
+				out.PlayerStats[i].Score = prev // absent this round: the score has not moved
+			}
+			lastScore[s.Username] = out.PlayerStats[i].Score
+		}
+		rounds = append(rounds, out)
 	}
 	var skipped []SkippedRound
 	for _, e := range m.SkippedRounds() {

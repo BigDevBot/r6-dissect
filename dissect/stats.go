@@ -23,6 +23,10 @@ type PlayerRoundStats struct {
 	// DamageTaken is the HP the player lost this round from any source, read from the health
 	// component (Y10S4+). Nil, and omitted from JSON, when the round has no health data.
 	DamageTaken *int `json:"damageTaken,omitempty"`
+	// scoreUnknown: the player had no operator this round (NoOperator) and no scoreboard row
+	// gave their score, so Score (0) is not their cumulative score. MatchReader carries the
+	// previous round's score over it.
+	scoreUnknown bool
 }
 
 type PlayerMatchStats struct {
@@ -122,6 +126,9 @@ func (r *Reader) PlayerStats() []PlayerRoundStats {
 			Assists:   int(scorePlayer.AssistsFromRound),
 			Score:     int(int32(scorePlayer.Score)), // signed on the wire: a teamkill can make it negative
 		})
+		if _, read := r.lastPlayerScores[i]; p.noOperatorRecord && !read {
+			stats[len(stats)-1].scoreUnknown = true
+		}
 		index[p.Username] = i
 	}
 	// teamIndexOf returns the team of username, or -1 if the player is unknown.
