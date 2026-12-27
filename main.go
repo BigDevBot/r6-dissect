@@ -59,8 +59,9 @@ func main() {
 		}
 		return
 	}
+	dirs := sidecarDirs{timeline: viper.GetString("timeline"), positions: viper.GetString("positions")}
 	if stat.IsDir() {
-		if err := writeMatch(in, format, out, viper.GetString("timeline")); err != nil {
+		if err := writeMatch(in, format, out, dirs); err != nil {
 			log.Fatal().Err(err).Send()
 		}
 		return
@@ -68,7 +69,7 @@ func main() {
 	if format == Excel {
 		log.Fatal().Msg("Dissect will only export a match folder to Excel.")
 	}
-	if err = writeRound(in, out, viper.GetString("timeline")); err != nil {
+	if err = writeRound(in, out, dirs); err != nil {
 		log.Fatal().Err(err).Send()
 	}
 }
@@ -80,6 +81,7 @@ func setup() {
 	pflag.BoolP("debug", "d", false, "sets log level to debug")
 	pflag.BoolP("dump", "p", false, "dumps decompressed replay to the output")
 	pflag.String("timeline", "", "write a <round>.timeline.json sidecar per round into this directory")
+	pflag.String("positions", "", "write a <round>.positions.json sidecar per round (where every player was) into this directory")
 	pflag.Bool("info", false, "prints the replay header")
 	pflag.BoolP("version", "v", false, "prints the version")
 	pflag.Parse()
@@ -147,15 +149,23 @@ func printHead(in *os.File) error {
 	return nil
 }
 
-func writeMatch(in *os.File, format OutputFormat, out io.Writer, timelineDir string) error {
+// sidecarDirs are the directories to write the opt-in sidecars into; "" leaves one out.
+type sidecarDirs struct{ timeline, positions string }
+
+func writeMatch(in *os.File, format OutputFormat, out io.Writer, dirs sidecarDirs) error {
 	m, err := dissect.NewMatchReader(in)
 	if err != nil {
 		return err
 	}
-	// Excel output has no timeline: it ignores the flag.
-	withTimeline := timelineDir != "" && format != Excel
-	if withTimeline {
+	if format == Excel {
+		// Excel output has no sidecars: it ignores the flags.
+		dirs = sidecarDirs{}
+	}
+	if dirs.timeline != "" {
 		m.EnableTimeline()
+	}
+	if dirs.positions != "" {
+		m.EnablePositions()
 	}
 	if err := m.Read(); err != nil {
 		var incomplete *dissect.IncompleteMatchError
@@ -172,15 +182,13 @@ func writeMatch(in *os.File, format OutputFormat, out io.Writer, timelineDir str
 			logRoundWarnings(files[i], r.Warnings)
 		}
 	}
-	if withTimeline {
-		for i, r := range m.Rounds() {
-			if r == nil {
-				// a skipped round: no reader, no sidecar
-				continue
-			}
-			if err := writeRoundSidecar(timelineDir, m.Paths()[i], r); err != nil {
-				return err
-			}
+	for i, r := range m.Rounds() {
+		if r == nil {
+			// a skipped round: no reader, no sidecar
+			continue
+		}
+		if err := writeRoundSidecars(dirs, m.Paths()[i], r); err != nil {
+			return err
 		}
 	}
 	if format == Excel {
@@ -189,59 +197,71 @@ func writeMatch(in *os.File, format OutputFormat, out io.Writer, timelineDir str
 	return m.WriteJSON(out)
 }
 
-// writeRoundSidecar writes the timeline of r. A round whose timeline could not be built
-// writes no sidecar; its error is reported in the round JSON, not here.
-func writeRoundSidecar(dir, recPath string, r *dissect.Reader) error {
-	tl, err := r.Timeline()
-	var te *dissect.TimelineError
-	if errors.As(err, &te) {
-		return nil
+// writeRoundSidecars writes the sidecars of r that have a directory. A round whose timeline
+// could not be built writes no timeline; its error is reported in the round JSON, not here.
+// Positions are always written: a round without any says why in its warnings.
+func writeRoundSidecars(dirs sidecarDirs, recPath string, r *dissect.Reader) error {
+	if dirs.timeline != "" {
+		tl, err := r.Timeline()
+		var te *dissect.TimelineError
+		if err == nil {
+			err = writeSidecar(sidecarPath(dirs.timeline, recPath, "timeline"), tl)
+		} else if errors.As(err, &te) {
+			err = nil
+		}
+		if err != nil {
+			return err
+		}
 	}
-	if err != nil {
-		return err
+	if dirs.positions != "" {
+		pos, err := r.Positions()
+		if err != nil {
+			return err
+		}
+		return writeSidecar(sidecarPath(dirs.positions, recPath, "positions"), pos)
 	}
-	return writeSidecar(dir, recPath, tl)
+	return nil
 }
 
-// sidecarPath is <dir>/<rec file name without extension>.timeline.json.
-func sidecarPath(dir, recPath string) string {
+// sidecarPath is <dir>/<rec file name without extension>.<kind>.json.
+func sidecarPath(dir, recPath, kind string) string {
 	base := filepath.Base(recPath)
-	return filepath.Join(dir, strings.TrimSuffix(base, filepath.Ext(base))+".timeline.json")
+	return filepath.Join(dir, strings.TrimSuffix(base, filepath.Ext(base))+"."+kind+".json")
 }
 
-// writeSidecar writes tl compact to sidecarPath(dir, recPath), creating dir.
-func writeSidecar(dir, recPath string, tl *dissect.Timeline) error {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+// writeSidecar writes v as compact JSON to path, creating its directory.
+func writeSidecar(path string, v any) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	f, err := os.Create(sidecarPath(dir, recPath))
+	f, err := os.Create(path)
 	if err != nil {
 		return err
 	}
-	if err := json.NewEncoder(f).Encode(tl); err != nil {
+	if err := json.NewEncoder(f).Encode(v); err != nil {
 		f.Close()
 		return err
 	}
 	return f.Close()
 }
 
-func writeRound(in *os.File, out io.Writer, timelineDir string) error {
+func writeRound(in *os.File, out io.Writer, dirs sidecarDirs) error {
 	r, err := dissect.NewReader(in)
 	if err != nil {
 		return err
 	}
-	if timelineDir != "" {
+	if dirs.timeline != "" {
 		r.EnableTimeline()
+	}
+	if dirs.positions != "" {
+		r.EnablePositions()
 	}
 	if err := r.Read(); !dissect.Ok(err) {
 		return err
 	}
 	logRoundWarnings("round", r.Warnings)
-	if timelineDir != "" {
-		// a TimelineError is carried by the round output, not returned
-		if err := writeRoundSidecar(timelineDir, in.Name(), r); err != nil {
-			return err
-		}
+	if err := writeRoundSidecars(dirs, in.Name(), r); err != nil {
+		return err
 	}
 	return json.NewEncoder(out).Encode(r.Output())
 }

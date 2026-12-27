@@ -163,6 +163,34 @@ The timeline never fails a parse. When it cannot be built, for example on replay
 "timelineError": { "reason": "no TLV channels (legacy or unsupported layout)" }
 ```
 
+## Positions
+
+`--positions <dir>` writes `<round>.positions.json` per round: where every player was. It works with a file or a match folder, alone or with `--timeline`, and does not change the round or match JSON. It needs Y11S2 or later; an older round gets a sidecar without players and an `unreadable` warning.
+
+```bash
+r6-dissect --positions out/ Match-2026-10-18_18-19-54-14012-R01.rec -o round.json
+```
+
+```jsonc
+{
+  "version": 1, "sampleHz": 5, "columns": ["elapsedMs", "x", "y", "z", "yaw"],
+  "startMs": -44861, "endMs": 103970,
+  "players": [{ "username": "...", "profileID": "...", "teamIndex": 1, "entity": "<16 hex>", "status": "observed",
+                "samples": [[-44674, -61.14, 82.04, 4.3, 3.7]],
+                "end": { "tick": 18573, "elapsedMs": 40685, "reason": "death" } }],
+  "warnings": [{ "kind": "gap", "fromMs": 41616, "toMs": 42764, "message": "..." }]
+}
+```
+
+- `elapsedMs` is the `elapsedMs` of the timeline's events, from the same clock.
+- Positions are in metres on the map's own axes, z up. `yaw` is the way the character faces in degrees, 0 = +x and 90 = +y, or `null` when the replay has not said.
+- There are at most 5 samples a second, and none while nothing about the player changes. Until the next sample or `end` they stayed where the last one says. Attackers have no samples for most of the prep phase, because the drone they steer is not followed.
+- `end` is the player's death (`death`) or the last moment of the round clock (`roundEnd`).
+- `status` is `observed`, `derived` (the only player left was matched to the only character left) or `missing` (no samples; a warning says why).
+- `warnings` kinds: `disconnected`, `noCharacter`, `noSamples`, `sharedCharacter` (left out), `secondCharacter` (a hologram, not followed), `characterSwitch` (Skopos moved to her other shell, so the track jumps), `noYaw`, `derivedCharacter`, `derivedDeath` and `unknownDeath` (the feed names someone who is not on the player list), `gap` (the replay misses a stretch), `clockStopped`, `badPayloads` and `unreadable`.
+
+The position and account-table layouts come from r6-rec-reverse by SorrowXXX and contributors, by way of [julio208920/r6-dissect](https://github.com/julio208920/r6-dissect). Both are MIT; see `dissect/recformat`.
+
 ## Importing a .rec file
 ```go
 package main
