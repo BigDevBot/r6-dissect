@@ -137,6 +137,30 @@ func TestWalk_Synthetic(t *testing.T) {
 // F1: bytes 33..36 are a free u32 (1345 in the fixtures), not part of a zero
 // tail. A 45-byte header carrying one must still open a channel with all of its
 // envelopes and leave no gap but the terminator.
+// The opening TLV envelope of some Y11S4 rounds fills three of its four slots, so it does not
+// end with 12 zero bytes. The channel takes its kind from that envelope and must still be TLV.
+func TestWalk_TLVChannelOpeningWithFilledSlots(t *testing.T) {
+	slot := func(p ...byte) []byte { return concat(le32(uint32(len(p))), p) }
+	filled := concat([]byte{0x04}, slot(0x22, 1, 2), slot(0x22, 3), slot(0x22, 4, 5), slot())
+	kindOf := func(first []byte) wire.PayloadKind {
+		t.Helper()
+		l, err := wire.Walk(concat(
+			channelHeaderN([8]byte{1}, lead, 2, 0), envBytes(1, first), envBytes(2, tlvPayload()),
+			terminator(lead),
+		))
+		if err != nil || len(l.Channels) != 1 || len(l.Channels[0].Envelopes) != 2 {
+			t.Fatalf("err=%v layout %+v", err, l)
+		}
+		return l.Channels[0].Kind
+	}
+	if got := kindOf(filled); got != wire.PayloadTLV {
+		t.Errorf("three filled slots: kind = %v, want tlv", got)
+	}
+	if got := kindOf(append(filled[:len(filled):len(filled)], 9)); got != wire.PayloadUnknown {
+		t.Errorf("a byte after the fourth slot: kind = %v, want unknown", got)
+	}
+}
+
 func TestWalk_HeaderWithNonZeroU33(t *testing.T) {
 	b := concat(channelHeaderN([8]byte{5}, lead, 3, 1345),
 		envBytes(2, movePayload()), envBytes(3, movePayload()), envBytes(4, movePayload()), terminator(lead))
