@@ -14,8 +14,14 @@ var (
 // msPhaseMaxPrepMs is the longest first sample that still labels the first phase as Prep.
 const msPhaseMaxPrepMs = prepPhaseMax * 1000
 
-// msPhaseJumpMs is how far a sample must differ from its predecessor, in either direction, to start a new phase.
+// msPhaseJumpMs is how far a sample must rise above its predecessor to start a new phase. A drop
+// this large starts one only when it lands on a fresh defuser countdown (see isDefuserStart).
 const msPhaseJumpMs = 1000
+
+// The defuser countdown starts at 45 s; its first sample is seen a little before or after that.
+const msDefuserMinMs, msDefuserMaxMs = 44_000, 46_000
+
+func isDefuserStart(ms uint32) bool { return ms >= msDefuserMinMs && ms <= msDefuserMaxMs }
 
 // msPhase is one countdown of the millisecond round clock. BaseMs is the elapsed
 // milliseconds at the phase start: 0 for Prep and Action, the elapsed time at the
@@ -73,7 +79,11 @@ func (c *msClock) observe(tick uint32, t wire.Token) {
 			// a discontinuous drop to 0 is the round-end reset, as in the legacy clock
 			return
 		}
-		c.startPhase(tick, ms)
+		// The timer drops to the defuser countdown when the plant finishes with more time left.
+		// Any other drop is a stretch the replay missed: the same countdown goes on.
+		if c.ph[len(c.ph)-1].Phase == ActionPhase && isDefuserStart(ms) {
+			c.startPhase(tick, ms)
+		}
 	}
 	c.samples = append(c.samples, msSample{Tick: tick, Ms: ms, phase: len(c.ph) - 1})
 }

@@ -66,6 +66,35 @@ func TestMsClock_PlantAboveCountdown(t *testing.T) {
 	}
 }
 
+// Some replays miss a stretch of the round, so the clock drops by seconds within one countdown.
+// That is not a phase change, and the missed seconds still count as elapsed.
+func TestMsClock_MissedStretchIsNotAPhase(t *testing.T) {
+	c := newMsClock()
+	c.observe(1, clockTok(fieldRoundTimer, 43))
+	for i, ms := range []uint32{43997, 28019, 27982, 179854, 179817, 137074, 137037, 50000, 45000, 44963, 30000} {
+		c.observe(uint32(10*(i+1)), clockTok(fieldRoundClockMs, ms))
+	}
+	want := []msPhase{{PrepPhase, 10, 43997, 0}, {ActionPhase, 40, 179854, 0}, {PostPlantPhase, 90, 45000, 179854 - 50000}}
+	got := c.phases()
+	if len(got) != len(want) {
+		t.Fatalf("phases = %+v, want %+v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("phase %d = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+	for _, tc := range []struct {
+		tick    uint32
+		phase   RoundPhase
+		elapsed int64
+	}{{20, PrepPhase, -28019}, {60, ActionPhase, 179854 - 137074}, {110, PostPlantPhase, 179854 - 50000 + 15000}} {
+		if p, _, el, ok := c.at(tc.tick); !ok || p != tc.phase || el != tc.elapsed {
+			t.Errorf("tick %d: %v %d, want %v %d", tc.tick, p, el, tc.phase, tc.elapsed)
+		}
+	}
+}
+
 func TestMsClock_RoundEndResetIsNotASample(t *testing.T) {
 	c := newMsClock()
 	c.observe(1, clockTok(fieldRoundTimer, 179))
