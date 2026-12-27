@@ -56,7 +56,7 @@ type TimelineEvent struct {
 	Status       string          `json:"status"` // "observed" | "derived"
 }
 
-// TimelinePositions is reserved for a later plan and always nil today.
+// TimelinePositions is always nil: positions have a sidecar of their own, see Positions.
 type TimelinePositions struct {
 	SampleHz int   `json:"sampleHz"`
 	Samples  []any `json:"samples"`

@@ -58,6 +58,9 @@ type Player struct {
 	Loadout      *Loadout `json:"loadout,omitempty"`
 	DissectID    []byte   `json:"-" deep:"-"` // dissect player id at end of packet (4 bytes)
 	uiID         uint64   `json:"-" deep:"-"`
+	// accountID is the header's playerid, also for a player missing from the header, whose ID
+	// is read from the wrong place on Y11S4. Positions join on it; 0 when not found.
+	accountID uint64 `json:"-" deep:"-"`
 	slotID       []byte   `json:"-" deep:"-"` // Y10S4+: player slot entity ID, links defuser pawns to players (4 bytes)
 	// noOperatorRecord: read from a player record written before the player had an operator
 	// (Y11S4). Operator is 0 until an operator swap names one; deriveTeamRoles keeps the player.

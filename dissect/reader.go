@@ -61,6 +61,8 @@ type Reader struct {
 	timelineEnabled        bool
 	timeline               *Timeline
 	timelineErr            *TimelineError
+	positionsEnabled       bool
+	positions              *Positions
 }
 
 // NewReader decompresses in using zstd and
@@ -300,6 +302,9 @@ func (r *Reader) Read() error {
 	if !r.readPartial && r.timelineEnabled {
 		// last, so the sidecar sees every event as the round JSON shows it
 		r.timeline, r.timelineErr = buildTimeline(r)
+	}
+	if !r.readPartial && r.positionsEnabled {
+		r.positions = buildPositions(r)
 	}
 	r.b = nil
 	return nil

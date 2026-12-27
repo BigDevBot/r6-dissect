@@ -2,6 +2,7 @@ package dissect
 
 import (
 	"bytes"
+	"encoding/binary"
 	"strings"
 	"unicode/utf8"
 
@@ -16,6 +17,27 @@ var opSwapMarker = []byte{0x40, 0xF2, 0x15, 0x04}
 
 // playerNameProperty precedes a length-prefixed copy of the player's name later in the record.
 var playerNameProperty = []byte{0x26, 0xEE, 0xB0, 0xB9, 0xBD, 0x00, 0x00, 0x00, 0x00}
+
+// accountIDProperty comes right before a player's account id (the header's playerid) in the
+// player's record, some way after the profile id. Most seasons write a 0x22 in front of it.
+// Found by julio208920/r6-dissect (MIT), commits e16104b and b3d8b0b.
+var accountIDProperty = []byte{0xEE, 0xD4, 0x45, 0xC8, 0x08}
+
+const accountIDWindow = 512
+
+// accountIDAfter returns the account id in the accountIDWindow bytes from offset, or 0,
+// without moving the reader.
+func (r *Reader) accountIDAfter(offset int) uint64 {
+	rest := r.b[min(offset, len(r.b)):min(offset+accountIDWindow, len(r.b))]
+	if next := bytes.Index(rest, playerRecordPattern); next >= 0 {
+		rest = rest[:next]
+	}
+	k := bytes.Index(rest, accountIDProperty)
+	if k < 0 || k+len(accountIDProperty)+8 > len(rest) {
+		return 0
+	}
+	return binary.LittleEndian.Uint64(rest[k+len(accountIDProperty):])
+}
 
 func readPlayer(r *Reader) error {
 	markers := r.playerMarkers()
@@ -154,7 +176,7 @@ func readPlayer(r *Reader) error {
 	// Older versions of siege did not include profile ids
 	profileID := ""
 	startingRoom := ""
-	var unknownId uint64
+	var unknownId, accountID uint64
 	if len(r.Header.RecordingProfileID) > 0 {
 		if err = r.Seek(profileIDIndicator); err != nil {
 			return err
@@ -164,6 +186,7 @@ func readPlayer(r *Reader) error {
 			return err
 		}
 		startingRoom = r.readStartingRoom(r.offset)
+		accountID = r.accountIDAfter(r.offset)
 		if err = r.Skip(5); err != nil { // 22eed445c8
 			return err
 		}
@@ -184,6 +207,7 @@ func readPlayer(r *Reader) error {
 		DissectID: bytes.Clone(id), // a copy: a slice of r.b would pin the whole round buffer after Read
 		uiID:      uiID,
 		slotID:    slotID,
+		accountID: accountID,
 
 		noOperatorRecord: noOperator,
 
@@ -221,6 +245,9 @@ func readPlayer(r *Reader) error {
 			r.Header.Players[i].Spawn = p.Spawn
 			r.Header.Players[i].DissectID = p.DissectID
 			r.Header.Players[i].uiID = p.uiID
+			if p.accountID != 0 {
+				r.Header.Players[i].accountID = p.accountID
+			}
 			if p.slotID != nil {
 				r.Header.Players[i].slotID = p.slotID
 			}

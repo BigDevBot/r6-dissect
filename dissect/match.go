@@ -21,6 +21,8 @@ type MatchReader struct {
 	rounds   []*Reader
 	errs     []*RoundError
 	timeline bool // build a timeline for every round reader
+	// read player positions in every round reader
+	positions bool
 
 	queries   [][]byte
 	listeners [][]func(r *Reader) error
@@ -87,6 +89,9 @@ func (m *MatchReader) readRound(path string) (*Reader, error) {
 	}
 	if m.timeline {
 		r.EnableTimeline()
+	}
+	if m.positions {
+		r.EnablePositions()
 	}
 	for q := 0; q < len(m.queries); q++ {
 		for _, listener := range m.listeners[q] {
