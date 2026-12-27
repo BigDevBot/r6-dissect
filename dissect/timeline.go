@@ -141,6 +141,16 @@ func (m *MatchReader) Paths() []string { return m.paths }
 // less than 99.5% of bytes attributed voids the timeline). Per-block TLV errors do not gate.
 const maxUnplacedFraction = 0.005
 
+// maxPreludeBytes is how much of the data before the first channel maxUnplacedFraction does not
+// count. Every round has that prelude and its size does not follow the round's length (31 to
+// 292 KB over 348 Y11S4 rounds), so counting it would void the timeline of any short round.
+const maxPreludeBytes = 512 << 10
+
+// lostFraction is the share of bytes the segmenter left unplaced, without the normal prelude.
+func lostFraction(l wire.Layout) float64 {
+	return ratio(l.UnplacedBytes()-min(l.Prelude, maxPreludeBytes), l.Size)
+}
+
 type tickSpan struct {
 	start, end int
 	tick       uint32
@@ -226,9 +236,9 @@ func buildTimeline(r *Reader) (*Timeline, *TimelineError) {
 	}
 	cov.MovementRecords = ms.Records
 	cov.MovementBadFraction = ratio(ms.BadEnvelopes, ms.Envelopes)
-	if cov.UnplacedFraction > maxUnplacedFraction {
+	if lost := lostFraction(l); lost > maxUnplacedFraction {
 		return nil, &TimelineError{
-			Reason:   fmt.Sprintf("segmenter left %.2f%% of bytes unplaced (limit 0.5%%)", 100*cov.UnplacedFraction),
+			Reason:   fmt.Sprintf("segmenter left %.2f%% of bytes unplaced after the prelude (limit 0.5%%)", 100*lost),
 			Coverage: &cov,
 		}
 	}

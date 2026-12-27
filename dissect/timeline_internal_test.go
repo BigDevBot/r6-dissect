@@ -209,6 +209,27 @@ func TestTimeline_CorruptTLVIsTimelineError(t *testing.T) {
 	}
 }
 
+// The prelude is about as big in a short round as in a long one, so it must not void a short
+// round's timeline; bytes lost between channels, or a prelude far too big, still do.
+func TestLostFraction_NormalPreludeDoesNotCount(t *testing.T) {
+	const size = 7_636_243 // a round of about a minute
+	tail := wire.Gap{Start: size - 12, End: size}
+	for _, tc := range []struct {
+		name  string
+		l     wire.Layout
+		voids bool
+	}{
+		{"short round", wire.Layout{Size: size, Prelude: 65_128, Gaps: []wire.Gap{tail}}, false},
+		{"lost bytes", wire.Layout{Size: size, Prelude: 65_128, Gaps: []wire.Gap{{Start: 100_000, End: 140_000}, tail}}, true},
+		{"oversized prelude", wire.Layout{Size: size, Prelude: 600_000, Gaps: []wire.Gap{tail}}, true},
+		{"nothing placed", wire.Layout{Size: size, Prelude: size}, true},
+	} {
+		if got := lostFraction(tc.l); (got > maxUnplacedFraction) != tc.voids {
+			t.Errorf("%s: lost %.4f, voids the timeline: want %v", tc.name, got, tc.voids)
+		}
+	}
+}
+
 func TestTimeline_VersionOutsideRange(t *testing.T) {
 	read := func(t *testing.T, mutate func(*Reader)) (*Timeline, error) {
 		t.Helper()
