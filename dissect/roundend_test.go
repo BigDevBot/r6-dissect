@@ -38,6 +38,47 @@ func TestRoundEnd_DuplicateDeathCountedOnce(t *testing.T) {
 	}
 }
 
+// a player who disconnected before the round has no operator and cannot die, so the others'
+// deaths wipe the team out. The winner always comes from the header scores.
+func TestRoundEnd_DisconnectedPlayerNeedNotDie(t *testing.T) {
+	death := func(name string) MatchUpdate { return MatchUpdate{Type: Death, Username: name} }
+	cases := []struct {
+		name         string
+		disconnected []string
+		winner       int
+		feed         []MatchUpdate
+		want         WinCondition
+	}{
+		{"attackers wiped out", []string{"a2"}, 1, []MatchUpdate{death("a1")}, KilledOpponents},
+		{"defenders wiped out", []string{"d2"}, 0, []MatchUpdate{death("d1")}, KilledOpponents},
+		{"connected attacker alive", []string{"a2"}, 1, nil, Time},
+		{"disconnected winner does not matter", []string{"d2"}, 1, []MatchUpdate{death("a1")}, Time},
+		{"whole team gone", []string{"a1", "a2"}, 1, nil, Time},
+		{"defuser planted", []string{"d2"}, 0, []MatchUpdate{{Type: DefuserPlantComplete, Username: "a1"}, death("d1")}, DefusedBomb},
+	}
+	for _, c := range cases {
+		players := roundEndPlayers()
+		for i := range players {
+			players[i].Operator = Ash
+			for _, name := range c.disconnected {
+				if players[i].Username == name {
+					players[i].Operator, players[i].noOperatorRecord = NoOperator, true
+				}
+			}
+		}
+		r := &Reader{Header: Header{CodeVersion: Y11S2, GameMode: Bomb,
+			Teams: [2]Team{{Role: Attack}, {Role: Defense}}, Players: players}, MatchFeedback: c.feed}
+		r.Header.Teams[c.winner].Score = 1
+		r.roundEnd()
+		if !r.Header.Teams[c.winner].Won || r.Header.Teams[c.winner^1].Won {
+			t.Errorf("%s: the winner changed", c.name)
+		}
+		if got := r.Header.Teams[c.winner].WinCondition; got != c.want {
+			t.Errorf("%s: want %q, got %q", c.name, c.want, got)
+		}
+	}
+}
+
 // neither header score moved: the round has no winner and no win condition.
 func TestRoundEnd_NeitherScoreMovedHasNoWinner(t *testing.T) {
 	r := &Reader{Header: Header{CodeVersion: Y10S4, GameMode: Bomb,

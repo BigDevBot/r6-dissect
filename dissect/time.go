@@ -255,10 +255,14 @@ func (r *Reader) roundEnd() {
 	dead := make(map[string]bool)
 	deaths := make(map[int]int)
 	sizes := make(map[int]int)
+	absent := make(map[int]int) // disconnected before the round: they cannot die
 	roles := make(map[int]TeamRole)
 
 	for _, p := range r.Header.Players {
 		sizes[p.TeamIndex] += 1
+		if p.noOperatorRecord && p.Operator == NoOperator {
+			absent[p.TeamIndex] += 1
+		}
 		roles[p.TeamIndex] = r.Header.Teams[p.TeamIndex].Role
 	}
 
@@ -352,7 +356,7 @@ func (r *Reader) roundEnd() {
 			r.Header.Teams[winner].WinCondition = DisabledDefuser
 		case planted:
 			r.Header.Teams[winner].WinCondition = DefusedBomb
-		case sizes[loser] > 0 && deaths[loser] >= sizes[loser]:
+		case sizes[loser] > absent[loser] && deaths[loser] >= sizes[loser]-absent[loser]:
 			r.Header.Teams[winner].WinCondition = KilledOpponents
 		case roles[winner] == Defense && r.Header.GameMode != Hostage:
 			r.Header.Teams[winner].WinCondition = Time
